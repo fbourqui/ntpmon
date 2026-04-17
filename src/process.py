@@ -113,11 +113,26 @@ def execute(prog, timeout=30, debug=False, errfatal=False, implementation=None):
         return None
 
     failmessage = "%s produced no output.  Please check that an NTP server is installed and running."
-
     output = None
     cmd = progs[prog].split()
+
+    # Retry on empty output to tolerate transient chronyc/ntpq hiccups.
+    max_retries = 2
+    backoffs = [1, 2]
+    attempt = 0
     start = time.time()
-    output = execute_subprocess(cmd, timeout=timeout, debug=debug, errfatal=errfatal)
+    while True:
+        output = execute_subprocess(cmd, timeout=timeout, debug=debug, errfatal=errfatal)
+        if output is not None and len(output) > 0:
+            break
+        if attempt >= max_retries:
+            break
+        # backoff before retrying
+        if debug:
+            print("Empty output from %s - retrying in %ds" % (progs[prog], backoffs[attempt]))
+        time.sleep(backoffs[attempt])
+        attempt += 1
+
     elapsed = time.time() - start
 
     if output is None or len(output) == 0:
